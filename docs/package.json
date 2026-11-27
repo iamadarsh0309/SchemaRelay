@@ -1,0 +1,9 @@
+{
+  "name": "gateway-architecture-tools",
+  "version": "0.1.0",
+  "private": true,
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "12.1.0",
+    "@mermaid-js/mermaid-cli": "11.12.0"
+  }
+}

@@ -1,0 +1,6 @@
+.git
+.local
+bin
+**/node_modules
+**/dist
+docs
