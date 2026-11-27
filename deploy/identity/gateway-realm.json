@@ -1,0 +1,29 @@
+{
+  "realm": "gateway",
+  "enabled": true,
+  "sslRequired": "none",
+  "clientScopes": [
+    {"name": "tools:invoke", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"}},
+    {"name": "widgets:read", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"}}
+  ],
+  "clients": [
+    {
+      "clientId": "gateway-agent",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:3333/callback"],
+      "attributes": {"pkce.code.challenge.method": "S256"},
+      "defaultClientScopes": ["tools:invoke", "widgets:read"],
+      "protocolMappers": [
+        {"name": "gateway audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+         "config": {"included.custom.audience": "mcp-gateway", "access.token.claim": "true"}},
+        {"name": "demo tenant", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-claim-mapper",
+         "config": {"claim.name": "tenants", "claim.value": "[\"demo\"]", "jsonType.label": "JSON", "access.token.claim": "true"}},
+        {"name": "runner role", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-claim-mapper",
+         "config": {"claim.name": "roles", "claim.value": "[\"runner\"]", "jsonType.label": "JSON", "access.token.claim": "true"}}
+      ]
+    }
+  ]
+}

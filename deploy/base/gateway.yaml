@@ -1,0 +1,160 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gateway-controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gateway-controller
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [mcp-gateway]
+    verbs: [get, update]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gateway-controller
+subjects:
+  - kind: ServiceAccount
+    name: gateway-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: gateway-controller
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway-control
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: gateway-control}
+  template:
+    metadata:
+      labels: {app: gateway-control}
+    spec:
+      serviceAccountName: gateway-controller
+      containers:
+        - name: gateway
+          image: mcp-gateway:local
+          imagePullPolicy: IfNotPresent
+          args: [control]
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - configMapRef: {name: gateway-config}
+          env:
+            - name: GATEWAY_KUBE_LEASE
+              value: mcp-gateway
+            - name: GATEWAY_SIGNING_KEY
+              value: /var/run/gateway-sign/sign.key
+            - name: GATEWAY_VERIFY_KEY
+              value: /var/run/gateway-credentials/verify.key
+            - name: GATEWAY_TOKEN_FILE
+              value: /var/run/gateway-credentials/tokens.json
+            - name: GATEWAY_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: gateway-db, key: url}
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+          volumeMounts:
+            - {name: credentials, mountPath: /var/run/gateway-credentials, readOnly: true}
+            - {name: signing, mountPath: /var/run/gateway-sign, readOnly: true}
+      volumes:
+        - name: credentials
+          secret: {secretName: gateway-credentials}
+        - name: signing
+          secret: {secretName: gateway-signing}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway-data
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: gateway-data}
+  template:
+    metadata:
+      labels: {app: gateway-data}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: gateway
+          image: mcp-gateway:local
+          imagePullPolicy: IfNotPresent
+          args: [data]
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - configMapRef: {name: gateway-config}
+          env:
+            - name: GATEWAY_VERIFY_KEY
+              value: /var/run/gateway-credentials/verify.key
+            - name: GATEWAY_TOKEN_FILE
+              value: /var/run/gateway-credentials/tokens.json
+            - name: GATEWAY_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: gateway-db, key: url}
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+          volumeMounts:
+            - {name: credentials, mountPath: /var/run/gateway-credentials, readOnly: true}
+      volumes:
+        - name: credentials
+          secret: {secretName: gateway-credentials}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-control
+spec:
+  selector: {app: gateway-control}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-data
+spec:
+  selector: {app: gateway-data}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway-data
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: gateway-data}

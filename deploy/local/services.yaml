@@ -1,0 +1,180 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-gateway
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  selector:
+    matchLabels: {app: postgres}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17.7-alpine
+          env:
+            - {name: POSTGRES_USER, value: gateway}
+            - {name: POSTGRES_DB, value: gateway}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: gateway-db, key: password}
+          ports:
+            - {containerPort: 5432}
+          volumeMounts:
+            - {name: pg-data, mountPath: /var/lib/postgresql/data}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, gateway, -d, gateway]}
+      volumes:
+        - name: pg-data
+          persistentVolumeClaim: {claimName: gateway-postgres}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gateway-postgres
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: {app: postgres}
+  ports:
+    - {port: 5432}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey
+spec:
+  selector:
+    matchLabels: {app: valkey}
+  template:
+    metadata:
+      labels: {app: valkey}
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.1.5-alpine
+          args: [valkey-server, --maxmemory, 96mb, --maxmemory-policy, noeviction]
+          ports:
+            - {containerPort: 6379}
+          readinessProbe:
+            exec: {command: [valkey-cli, ping]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+spec:
+  selector: {app: valkey}
+  ports:
+    - {port: 6379}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fixture
+spec:
+  selector:
+    matchLabels: {app: fixture}
+  template:
+    metadata:
+      labels: {app: fixture}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: fixture
+          image: mcp-gateway:local
+          imagePullPolicy: IfNotPresent
+          args: [fixture]
+          env:
+            - {name: GATEWAY_LISTEN, value: "0.0.0.0:8081"}
+          ports:
+            - {containerPort: 8081}
+          readinessProbe:
+            httpGet: {path: /health, port: 8081}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fixture
+spec:
+  selector: {app: fixture}
+  ports:
+    - {port: 8081}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trpc-adapter
+spec:
+  selector:
+    matchLabels: {app: trpc-adapter}
+  template:
+    metadata:
+      labels: {app: trpc-adapter}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: adapter
+          image: mcp-trpc-adapter:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: TRPC_ALLOW_INSECURE, value: "1"}
+          ports:
+            - {containerPort: 9090}
+          readinessProbe:
+            tcpSocket: {port: 9090}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trpc-adapter
+spec:
+  selector: {app: trpc-adapter}
+  ports:
+    - {port: 9090}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel
+spec:
+  selector:
+    matchLabels: {app: otel}
+  template:
+    metadata:
+      labels: {app: otel}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: collector
+          image: otel/opentelemetry-collector:0.137.0
+          args: [--config=/etc/otel/collector.yaml]
+          ports:
+            - {containerPort: 4318}
+          volumeMounts:
+            - {name: config, mountPath: /etc/otel, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: otel-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel
+spec:
+  selector: {app: otel}
+  ports:
+    - {port: 4318}

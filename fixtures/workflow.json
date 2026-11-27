@@ -1,0 +1,24 @@
+{
+  "operations": [
+    {
+      "id": "read-related",
+      "description": "Read a widget and use the returned identifier for a second read.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {"id": {"type": "string"}},
+        "additionalProperties": false
+      },
+      "steps": [
+        {
+          "tool": "widgets-get-widget-v1",
+          "arguments": {"path": {"id": {"$value": "/input/id"}}}
+        },
+        {
+          "tool": "widgets-get-widget-v1",
+          "arguments": {"path": {"id": {"$value": "/outputs/0/id"}}}
+        }
+      ]
+    }
+  ]
+}

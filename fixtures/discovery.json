@@ -1,0 +1,21 @@
+[
+  {
+    "kind": "kubernetes",
+    "tenant": "demo",
+    "url": "https://kubernetes.default.svc/api/v1/namespaces/demo/services?labelSelector=mcp-gateway.io%2Fdiscover%3Dtrue",
+    "credentialFile": "/var/run/secrets/kubernetes.io/serviceaccount/token",
+    "defaultOwner": "service-owner",
+    "defaultPolicy": {
+      "roles": ["runner"],
+      "scopes": ["widgets:read"],
+      "maxBytes": 8192,
+      "ratePerMinute": 120,
+      "maxInFlight": 16
+    }
+  },
+  {
+    "kind": "idl",
+    "tenant": "demo",
+    "url": "https://idl.demo.svc/gateway-service-index.json"
+  }
+]

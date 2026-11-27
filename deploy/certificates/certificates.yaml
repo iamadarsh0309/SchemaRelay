@@ -1,0 +1,64 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: gateway-local-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: gateway-local-ca
+spec:
+  isCA: true
+  commonName: gateway-local-ca
+  secretName: gateway-local-ca
+  duration: 8760h
+  issuerRef: {name: gateway-local-bootstrap, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: gateway-local
+spec:
+  ca: {secretName: gateway-local-ca}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: gateway-control
+spec:
+  secretName: gateway-control-tls
+  duration: 24h
+  renewBefore: 8h
+  privateKey: {rotationPolicy: Always}
+  dnsNames: [gateway-control, gateway-control.mcp-gateway.svc]
+  usages: [server auth, client auth]
+  issuerRef: {name: gateway-local, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: gateway-data
+spec:
+  secretName: gateway-data-tls
+  duration: 24h
+  renewBefore: 8h
+  privateKey: {rotationPolicy: Always}
+  dnsNames: [gateway-data, gateway-data.mcp-gateway.svc]
+  ipAddresses: [127.0.0.1]
+  usages: [server auth, client auth]
+  issuerRef: {name: gateway-local, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: trpc-adapter
+spec:
+  secretName: trpc-adapter-tls
+  duration: 24h
+  renewBefore: 8h
+  privateKey: {rotationPolicy: Always}
+  dnsNames: [trpc-adapter, trpc-adapter.mcp-gateway.svc]
+  usages: [server auth, client auth]
+  issuerRef: {name: gateway-local, kind: Issuer}
