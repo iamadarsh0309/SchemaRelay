@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Client
+    participant Gateway
+    participant Audit
+    participant Adapter
+    participant Upstream
+    Client->>Gateway: tools/call with bearer credential
+    Gateway->>Gateway: Pin revision and evaluate policy
+    Gateway->>Audit: Append invocation intent
+    Audit-->>Gateway: Durable acknowledgement
+    Gateway->>Adapter: Validated input and deadline
+    Adapter->>Upstream: Native request over mTLS
+    Upstream-->>Adapter: Status, payload, metadata
+    Adapter-->>Gateway: Normalized result
+    Gateway->>Gateway: Inspect response before release
+    Gateway->>Audit: Append terminal outcome
+    Gateway-->>Client: Structured MCP result

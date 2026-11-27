@@ -1,0 +1,21 @@
+# Local learning notes and experiments (kept on the developer machine)
+learning/
+
+# Generated and local dependency artifacts
+adapters/trpc/node_modules/
+adapters/trpc/dist/
+docs/node_modules/
+docs/dist/
+scripts/__pycache__/
+
+# Local environment and test output
+.env
+.env.*
+coverage/
+tmp/
+*.log
+
+# IDE / OS files
+.DS_Store
+.idea/
+.vscode/

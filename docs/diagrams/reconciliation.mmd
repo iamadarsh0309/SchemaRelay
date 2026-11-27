@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Owner
+    participant Controller
+    participant SchemaSource
+    participant Registry
+    participant DataPlane
+    Owner->>Controller: Register desired service
+    Controller->>SchemaSource: Fetch schema and probe health
+    SchemaSource-->>Controller: Contract and health status
+    Controller->>Registry: Store disabled tools and onboarding report
+    Owner->>Controller: Propose and approve schema digest
+    Controller->>Registry: Publish signed revision
+    DataPlane->>Registry: Fetch and verify publication
+    Controller->>SchemaSource: Observe next schema
+    SchemaSource-->>Controller: Updated schema
+    Controller->>Controller: Compare against approved contract
+    alt Compatible
+        Controller->>Registry: Stage compatible revision
+    else Breaking or unproved
+        Controller->>Registry: Quarantine affected tool
+        Controller-->>Owner: Report compatibility failure
+    end

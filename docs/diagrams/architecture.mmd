@@ -1,0 +1,38 @@
+flowchart LR
+    subgraph client ["Caller boundary"]
+        agent["MCP clients"]
+        operator["Service owners and operators"]
+    end
+    subgraph gateway ["Gateway boundary"]
+        data["Go data plane"]
+        control["Go control plane"]
+        trpc["TypeScript tRPC adapter"]
+    end
+    subgraph service ["Approved upstream boundary"]
+        upstream["HTTP and gRPC services"]
+        trpcUpstream["tRPC services"]
+        sources["Schema and discovery sources"]
+    end
+    subgraph datastore ["Regional state boundary"]
+        registry["PostgreSQL registry and audit outbox"]
+        runtime["Valkey bounded runtime state"]
+        archive["Write-once audit archive"]
+    end
+    subgraph external ["Platform services"]
+        issuer["OAuth issuer"]
+        git["Git desired state"]
+        telemetry["OpenTelemetry collector"]
+    end
+    agent -->|"HTTPS or stdio"| data
+    operator -->|"HTTPS admin API"| control
+    data -->|"mTLS adapter SPI"| trpc
+    data -->|"mTLS HTTP or gRPC"| upstream
+    trpc -->|"mTLS HTTP or WebSocket"| trpcUpstream
+    control -->|"Schema reads and discovery"| sources
+    control -->|"Desired state and revisions"| registry
+    data -->|"Signed publication, revocations, audit"| registry
+    data -->|"Limits and handle state"| runtime
+    registry -->|"Archive worker"| archive
+    issuer -.->|"Issuer metadata and signing keys"| data
+    git -.->|"Projected desired state"| control
+    data -.->|"Traces and metrics"| telemetry

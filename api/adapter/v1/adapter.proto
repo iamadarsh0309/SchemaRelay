@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package gateway.adapter.v1;
+option go_package = "gateway.local/mcp/api/adapter/v1;adapterv1";
+
+service AdapterService {
+  rpc Capabilities(CapabilitiesRequest) returns (CapabilitiesResponse);
+  rpc Discover(DiscoverRequest) returns (DiscoverResponse);
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  rpc GenerateTools(GenerateToolsRequest) returns (GenerateToolsResponse);
+  rpc Invoke(InvokeRequest) returns (InvokeResponse);
+  rpc InvokeBatch(InvokeBatchRequest) returns (InvokeBatchResponse);
+  rpc Stream(stream StreamRequest) returns (stream StreamResponse);
+  rpc CheckHealth(CheckHealthRequest) returns (CheckHealthResponse);
+}
+
+message CapabilitiesRequest {}
+message CapabilitiesResponse {
+  string spi_version = 1;
+  repeated string protocols = 2;
+  repeated string shapes = 3;
+  bool native_batch = 4;
+}
+message Service {
+  string tenant = 1;
+  string id = 2;
+  uint32 version = 3;
+  string source = 4;
+  string endpoint = 5;
+  string health_path = 6;
+}
+message DiscoverRequest { string source = 1; }
+message DiscoverResponse { repeated Service services = 1; }
+message DescribeRequest {
+  Service service = 1;
+  bytes schema = 2;
+}
+message DescribeResponse {
+  bytes canonical_schema = 1;
+  repeated string diagnostics = 2;
+}
+message GenerateToolsRequest {
+  Service service = 1;
+  bytes canonical_schema = 2;
+}
+message GenerateToolsResponse { repeated Operation operations = 1; }
+message Operation {
+  string id = 1;
+  string description = 2;
+  bytes input_schema = 3;
+  bytes output_schema = 4;
+  string method = 5;
+  string path = 6;
+  string shape = 7;
+}
+message InvokeRequest {
+  Service service = 1;
+  Operation operation = 2;
+  bytes arguments_json = 3;
+  string idempotency_key = 4;
+  map<string, string> metadata = 5;
+  uint32 budget_ms = 6;
+}
+message InvokeResponse {
+  bytes data_json = 1;
+  map<string, string> headers = 2;
+  uint32 status = 3;
+  string code = 4;
+  bool retryable = 5;
+  bytes native_details_json = 6;
+}
+message InvokeBatchRequest { repeated InvokeRequest items = 1; }
+message InvokeBatchResponse { repeated InvokeResponse results = 1; }
+message StreamRequest {
+  oneof frame {
+    InvokeRequest open = 1;
+    bytes arguments_json = 2;
+    bool half_close = 3;
+    bool cancel = 4;
+  }
+}
+message StreamResponse {
+  uint64 sequence = 1;
+  InvokeResponse message = 2;
+}
+message CheckHealthRequest { Service service = 1; }
+message CheckHealthResponse { bool ready = 1; }

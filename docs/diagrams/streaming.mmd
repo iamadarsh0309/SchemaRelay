@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Client
+    participant Gateway
+    participant HandleStore
+    participant StreamWorker
+    participant Upstream
+    Client->>Gateway: Invoke versioned open tool
+    Gateway->>HandleStore: Create scoped handle with TTL
+    StreamWorker->>Upstream: Open bidi stream with deadline
+    Gateway-->>Client: Handle and resource URI
+    Client->>Gateway: Send message with handle
+    Gateway->>HandleStore: Validate and enqueue input
+    HandleStore-->>StreamWorker: Deliver bounded command
+    StreamWorker->>Upstream: Send native message
+    Upstream-->>StreamWorker: Native response frame
+    StreamWorker->>HandleStore: Inspect and append output
+    Client->>Gateway: Poll using previous cursor
+    Gateway-->>Client: Records, next cursor, status
+    Client->>Gateway: Close or cancel handle
+    Gateway->>StreamWorker: Reauthorize and forward control
+    StreamWorker->>Upstream: Half-close or cancel

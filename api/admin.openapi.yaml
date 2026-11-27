@@ -1,0 +1,318 @@
+openapi: 3.1.0
+info:
+  title: MCP Gateway Admin API
+  version: 0.1.0
+  description: Tenant-scoped registry, onboarding, health, approval, and audit operations.
+servers:
+  - url: /admin/v1/{tenant}
+    variables:
+      tenant:
+        default: demo
+security:
+  - bearer: []
+paths:
+  /services:
+    get:
+      operationId: listServices
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200':
+          $ref: '#/components/responses/Page'
+        default:
+          $ref: '#/components/responses/Error'
+  /services/{service}:
+    parameters:
+      - name: service
+        in: path
+        required: true
+        schema: {type: string, pattern: '^[a-z][a-z0-9-]{0,31}$'}
+    put:
+      operationId: registerService
+      description: Creates or updates one service version. Git-managed installations return a desired configuration patch.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Service'}
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        default:
+          $ref: '#/components/responses/Error'
+  /validate:
+    post:
+      operationId: validateService
+      description: Checks the service and schema and returns an onboarding report without changing the registry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Service'}
+                - {type: object, required: [id]}
+      responses:
+        '200':
+          description: Onboarding report
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Report'}
+        default:
+          $ref: '#/components/responses/Error'
+  /tools:
+    get:
+      operationId: listTools
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200': {$ref: '#/components/responses/Page'}
+        default: {$ref: '#/components/responses/Error'}
+  /reports:
+    get:
+      operationId: listReports
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200': {$ref: '#/components/responses/Page'}
+        default: {$ref: '#/components/responses/Error'}
+  /health:
+    get:
+      operationId: listUpstreamHealth
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200': {$ref: '#/components/responses/Page'}
+        default: {$ref: '#/components/responses/Error'}
+  /diff:
+    get:
+      operationId: listSchemaDrift
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200': {$ref: '#/components/responses/Page'}
+        default: {$ref: '#/components/responses/Error'}
+  /audit:
+    get:
+      operationId: listAudit
+      responses:
+        '200':
+          description: Latest tenant audit events, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: {type: object}
+        default: {$ref: '#/components/responses/Error'}
+  /proposals:
+    get:
+      operationId: listProposals
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200': {$ref: '#/components/responses/Page'}
+        default: {$ref: '#/components/responses/Error'}
+  /tools/{tool}/proposals:
+    parameters:
+      - $ref: '#/components/parameters/Tool'
+    post:
+      operationId: proposeEnablement
+      description: Binds the enablement proposal to the current tool digest.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - name: Idempotency-Key
+          in: header
+          schema: {type: string, maxLength: 128}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /proposals/{proposal}/approve:
+    parameters:
+      - name: proposal
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      operationId: approveEnablement
+      description: Requires admin approval scope and valid ownership. High-risk approval requires a different subject from the proposer.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /tools/{tool}/disable:
+    parameters:
+      - $ref: '#/components/parameters/Tool'
+    post:
+      operationId: emergencyDisable
+      description: Revokes authorization immediately and creates a durable override.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /tools/{tool}/deprecate:
+    parameters:
+      - $ref: '#/components/parameters/Tool'
+    post:
+      operationId: deprecateTool
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notice, sunsetAt]
+              properties:
+                notice: {type: string, minLength: 1, maxLength: 512}
+                sunsetAt: {type: string, format: date-time}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /tools/{tool}/invalidate-cache:
+    parameters:
+      - $ref: '#/components/parameters/Tool'
+    post:
+      operationId: invalidateToolCache
+      description: Advances the shared cache generation for the selected tool.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /tools/{tool}/dry-run:
+    parameters:
+      - $ref: '#/components/parameters/Tool'
+    post:
+      operationId: dryRunTool
+      description: Validates an input with the caller's effective invocation permissions and performs zero upstream calls.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: Normalized validation result or policy decision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [protocol]
+                properties:
+                  protocol: {type: string}
+                  data: {}
+                  code: {type: string}
+                  retryable: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Access token for the configured resource audience or an API token. The caller must have a tenant grant, operator or owner role, and an operation scope.
+  parameters:
+    Tool:
+      name: tool
+      in: path
+      required: true
+      schema: {type: string}
+    After:
+      name: after
+      in: query
+      schema: {type: string}
+      description: Cursor from the previous response's next field.
+    IfMatch:
+      name: If-Match
+      in: header
+      schema: {type: string}
+      description: Optional registry ETag. A stale revision produces 409.
+  responses:
+    Page:
+      description: Tenant-scoped page
+      headers:
+        ETag:
+          schema: {type: string}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [revision, items, next]
+            properties:
+              revision: {type: integer, minimum: 0}
+              next: {type: string}
+              items:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  required: [id, value]
+                  properties:
+                    id: {type: string}
+                    value: {}
+    Accepted:
+      description: Mutation accepted or an operator patch returned for Git-managed fields
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              revision: {type: integer, minimum: 0}
+              proposal: {type: string}
+              desiredPatch: {$ref: '#/components/schemas/Service'}
+              owner: {type: string}
+    Error:
+      description: Invalid input, authentication, authorization, missing record, stale revision, unavailable dependency, or unmet prerequisites
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {type: string}
+  schemas:
+    Service:
+      type: object
+      required: [protocol, source, endpoint, version]
+      properties:
+        tenant: {type: string}
+        id: {type: string}
+        owner: {type: string}
+        protocol: {type: string, enum: [http, grpc, trpc, workflow]}
+        source: {type: string, format: uri}
+        endpoint: {type: string}
+        secondary: {type: string}
+        healthPath: {type: string}
+        version: {type: integer, minimum: 1}
+        highRisk: {type: boolean}
+        cacheTtlSeconds: {type: integer, minimum: 0, maximum: 3600}
+        async: {type: boolean}
+        policy:
+          type: object
+          properties:
+            roles: {type: array, items: {type: string}}
+            scopes: {type: array, items: {type: string}}
+            maxBytes: {type: integer, minimum: 1, maximum: 1048576}
+            ratePerMinute: {type: integer, minimum: 1}
+            maxInFlight: {type: integer, minimum: 1}
+            deniedText: {type: array, items: {type: string}}
+    Report:
+      type: object
+      properties:
+        source: {type: string, format: uri}
+        observedAt: {type: string, format: date-time}
+        tools: {type: array, items: {type: string}}
+        missingDescriptions: {type: array, items: {type: string}}
+        gaps: {type: array, items: {type: string}}
+        drift: {type: array, items: {type: string}}
+        healthReady: {type: boolean}
+        sourceAvailable: {type: boolean}
